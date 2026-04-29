@@ -1,0 +1,656 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+const TOTAL_BALLOONS = 20;
+const ITEMS_PER_SET = 5;
+const CELEBRATION_MS = 950;
+
+const COLORS = {
+  red: "#ff7a93",
+  blue: "#6ec8ff",
+  green: "#7de3a3",
+  yellow: "#ffd86a",
+  purple: "#b792ff",
+  pink: "#ff95d2",
+  orange: "#ffb36b"
+};
+
+const MIXED_BALLOON_COLORS = Object.values(COLORS);
+
+const MODE_META = {
+  numbers: {
+    title: "Numbers",
+    subtitle: "Pop 1 to 10 in cheerful sets of five.",
+    badge: "123",
+    buttonClass: "numbers"
+  },
+  letters: {
+    title: "Letters",
+    subtitle: "Match uppercase and lowercase balloon letters.",
+    badge: "ABC",
+    buttonClass: "letters"
+  },
+  colors: {
+    title: "Colors",
+    subtitle: "Listen closely and find the right balloon color.",
+    badge: "RGB",
+    buttonClass: "colors"
+  },
+  shapes: {
+    title: "Shapes",
+    subtitle: "Tap the square, circle, triangle, star, or heart.",
+    badge: "★",
+    buttonClass: "shapes"
+  }
+};
+
+const MODE_CONFIG = {
+  numbers: {
+    sets: [
+      ["1", "2", "3", "4", "5"],
+      ["6", "7", "8", "9", "10"]
+    ],
+    createBalloon(item) {
+      return {
+        label: item,
+        spokenLabel: item,
+        fill: pickRandomBalloonColor()
+      };
+    },
+    instruction(item) {
+      return `Find and pop the number ${item}!`;
+    },
+    wrong(item, target) {
+      return `Oops! That's ${item}. Can you find ${target}?`;
+    }
+  },
+  letters: {
+    sets: [
+      ["A", "B", "C", "D", "E"],
+      ["F", "G", "H", "I", "J"]
+    ],
+    createBalloon(item, index) {
+      return {
+        label: index % 2 === 0 ? item : item.toLowerCase(),
+        spokenLabel: item,
+        fill: pickRandomBalloonColor()
+      };
+    },
+    instruction(item) {
+      return `Can you find the letter ${item}?`;
+    },
+    wrong(item, target) {
+      return `Oops! That's the letter ${item}. Can you find ${target}?`;
+    }
+  },
+  colors: {
+    sets: [["Red", "Blue", "Green", "Yellow", "Purple"]],
+    createBalloon(item) {
+      return {
+        label: item,
+        spokenLabel: item,
+        fill: COLORS[item.toLowerCase()]
+      };
+    },
+    instruction(item) {
+      return `Can you find the ${item} balloon?`;
+    },
+    wrong(item, target) {
+      return `That one is ${item}. Let's look for ${target}!`;
+    }
+  },
+  shapes: {
+    sets: [["Square", "Circle", "Triangle", "Star", "Heart"]],
+    createBalloon(item) {
+      return {
+        label: "",
+        spokenLabel: item,
+        fill: pickRandomBalloonColor(),
+        shape: item
+      };
+    },
+    instruction(item) {
+      return `Find and pop the ${item}!`;
+    },
+    wrong(item, target) {
+      return `Nice try! That's a ${item}. Can you pop the ${target}?`;
+    }
+  }
+};
+
+function randomBetween(min, max) {
+  return Math.random() * (max - min) + min;
+}
+
+function shuffle(items) {
+  const clone = [...items];
+  for (let i = clone.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [clone[i], clone[j]] = [clone[j], clone[i]];
+  }
+  return clone;
+}
+
+function pickRandomBalloonColor() {
+  return MIXED_BALLOON_COLORS[Math.floor(Math.random() * MIXED_BALLOON_COLORS.length)];
+}
+
+function createShapeSvg(shape) {
+  const templates = {
+    Square: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <rect x="20" y="20" width="60" height="60" rx="8" />
+      </svg>
+    ),
+    Circle: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="30" />
+      </svg>
+    ),
+    Triangle: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="50,18 82,78 18,78" />
+      </svg>
+    ),
+    Star: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="50,14 60,38 86,40 66,58 72,84 50,69 28,84 34,58 14,40 40,38" />
+      </svg>
+    ),
+    Heart: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <path d="M50 82C25 65 14 51 14 34c0-10 8-18 18-18 8 0 14 4 18 11 4-7 10-11 18-11 10 0 18 8 18 18 0 17-11 31-36 48Z" />
+      </svg>
+    )
+  };
+
+  return templates[shape] || null;
+}
+
+function buildOrder(items) {
+  return shuffle(items);
+}
+
+function buildBalloonSlots(total) {
+  const columns = 5;
+  const rows = Math.ceil(total / columns);
+  const leftStart = 9;
+  // Slightly tighter than balloon width to allow gentle overlap.
+  const leftStep = 15.8;
+  const topStart = 12;
+  const topStep = rows > 1 ? 60 / (rows - 1) : 0;
+
+  const slots = [];
+  for (let index = 0; index < total; index += 1) {
+    const row = Math.floor(index / columns);
+    const column = index % columns;
+    const rowOffset = row % 2 === 0 ? -2.2 : 2.2;
+    const waveOffset = Math.sin((column / Math.max(columns - 1, 1)) * Math.PI) * 2.4;
+    const jitterX = randomBetween(-1.1, 1.1);
+    const jitterY = randomBetween(-1.8, 1.8);
+    const left = leftStart + column * leftStep + rowOffset + jitterX;
+    const top = topStart + row * topStep + waveOffset + jitterY;
+    slots.push({
+      left: Math.max(4, Math.min(88, left)),
+      top: Math.max(10, Math.min(78, top))
+    });
+  }
+
+  return shuffle(slots);
+}
+
+function createBalloonDistribution(mode, setIndex) {
+  const config = MODE_CONFIG[mode];
+  const set = config.sets[setIndex];
+  const slots = buildBalloonSlots(TOTAL_BALLOONS);
+
+  return shuffle(
+    Array.from({ length: TOTAL_BALLOONS }, (_, index) => {
+      const item = set[index % ITEMS_PER_SET];
+      const slot = slots[index];
+      return {
+        id: `${mode}-${setIndex}-${Date.now()}-${index}-${Math.round(Math.random() * 10000)}`,
+        item,
+        left: slot.left,
+        top: slot.top,
+        rotation: randomBetween(-5, 5),
+        ...config.createBalloon(item, index)
+      };
+    })
+  );
+}
+
+function spawnParticles(x, y, color) {
+  return Array.from({ length: 10 }, (_, index) => ({
+    id: `${Date.now()}-${index}-${Math.round(Math.random() * 10000)}`,
+    x,
+    y,
+    color,
+    dx: `${randomBetween(-70, 70)}px`,
+    dy: `${randomBetween(-80, 40)}px`
+  }));
+}
+
+function useSpeech() {
+  return useCallback((text) => {
+    if (!("speechSynthesis" in window)) {
+      return false;
+    }
+
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.pitch = 1.25;
+    utterance.rate = 0.95;
+    utterance.lang = "en-US";
+    window.speechSynthesis.speak(utterance);
+    return true;
+  }, []);
+}
+
+function usePopAudio() {
+  const audioContextRef = useRef(null);
+
+  return useCallback((success = true) => {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      return;
+    }
+
+    if (!audioContextRef.current) {
+      audioContextRef.current = new AudioContextClass();
+    }
+
+    const context = audioContextRef.current;
+    if (context.state === "suspended") {
+      context.resume().catch(() => {});
+    }
+
+    const oscillator = context.createOscillator();
+    const gainNode = context.createGain();
+
+    oscillator.connect(gainNode);
+    gainNode.connect(context.destination);
+
+    oscillator.type = success ? "triangle" : "sine";
+    oscillator.frequency.setValueAtTime(success ? 760 : 380, context.currentTime);
+    oscillator.frequency.exponentialRampToValueAtTime(
+      success ? 240 : 280,
+      context.currentTime + 0.18
+    );
+
+    gainNode.gain.setValueAtTime(0.001, context.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.18, context.currentTime + 0.01);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.2);
+
+    oscillator.start();
+    oscillator.stop(context.currentTime + 0.22);
+  }, []);
+}
+
+export default function App() {
+  const boardRef = useRef(null);
+  const confettiRef = useRef(null);
+  const celebrationTimeoutRef = useRef(null);
+  const particleCleanupRef = useRef(null);
+
+  const [hasStarted, setHasStarted] = useState(false);
+  const [mode, setMode] = useState("numbers");
+  const [setIndex, setSetIndex] = useState(0);
+  const [order, setOrder] = useState(() => buildOrder(MODE_CONFIG.numbers.sets[0]));
+  const [targetIndex, setTargetIndex] = useState(0);
+  const [balloons, setBalloons] = useState(() => createBalloonDistribution("numbers", 0));
+  const [feedback, setFeedback] = useState("Tap a balloon, hear the clue, and celebrate each correct pop.");
+  const [burstParticles, setBurstParticles] = useState([]);
+  const [celebrationStars, setCelebrationStars] = useState([]);
+  const [poppingIds, setPoppingIds] = useState([]);
+  const [wrongIds, setWrongIds] = useState([]);
+  const [completedCount, setCompletedCount] = useState(0);
+
+  const speak = useSpeech();
+  const playPopAudio = usePopAudio();
+
+  const config = MODE_CONFIG[mode];
+  const currentTarget = order[targetIndex];
+  const instruction = hasStarted
+    ? config.instruction(currentTarget)
+    : "Choose a mode to start your balloon adventure!";
+
+  const progressDots = useMemo(
+    () =>
+      order.map((item, index) => ({
+        item,
+        active: currentTarget === item,
+        done: index < targetIndex
+      })),
+    [currentTarget, order, targetIndex]
+  );
+
+  const prepareRound = useCallback((nextMode, nextSetIndex = 0) => {
+    const nextSet = MODE_CONFIG[nextMode].sets[nextSetIndex];
+    const nextOrder = buildOrder(nextSet);
+    setMode(nextMode);
+    setSetIndex(nextSetIndex);
+    setOrder(nextOrder);
+    setTargetIndex(0);
+    setBalloons(createBalloonDistribution(nextMode, nextSetIndex));
+    setFeedback("Pop the matching balloon to unlock the next challenge!");
+    setBurstParticles([]);
+    setCelebrationStars([]);
+    setPoppingIds([]);
+    setWrongIds([]);
+    return nextOrder[0];
+  }, []);
+
+  const triggerCelebration = useCallback(() => {
+    if (!confettiRef.current || !window.ConfettiGenerator) {
+      setCelebrationStars(
+        Array.from({ length: 8 }, (_, index) => ({
+          id: `${Date.now()}-${index}`,
+          left: `${10 + index * 10}%`
+        }))
+      );
+      celebrationTimeoutRef.current = window.setTimeout(() => {
+        setCelebrationStars([]);
+      }, 1200);
+      return;
+    }
+
+    const confetti = new window.ConfettiGenerator({
+      target: "confetti-canvas",
+      max: 55,
+      size: 1.2,
+      rotate: true,
+      clock: 18,
+      props: ["circle", "square", "triangle", "line"],
+      colors: [
+        [255, 122, 147],
+        [110, 200, 255],
+        [125, 227, 163],
+        [255, 216, 106],
+        [183, 146, 255]
+      ]
+    });
+
+    confetti.render();
+    celebrationTimeoutRef.current = window.setTimeout(() => {
+      confetti.clear();
+    }, CELEBRATION_MS);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (celebrationTimeoutRef.current) {
+        window.clearTimeout(celebrationTimeoutRef.current);
+      }
+      if (particleCleanupRef.current) {
+        window.clearTimeout(particleCleanupRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!boardRef.current || !confettiRef.current) {
+      return undefined;
+    }
+
+    const resizeCanvas = () => {
+      const width = boardRef.current?.clientWidth || window.innerWidth;
+      const height = boardRef.current?.clientHeight || window.innerHeight;
+      confettiRef.current.width = width;
+      confettiRef.current.height = height;
+    };
+
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+    return () => window.removeEventListener("resize", resizeCanvas);
+  }, []);
+
+  const handleStart = useCallback(
+    (nextMode) => {
+      setHasStarted(true);
+      const firstTarget = prepareRound(nextMode, 0);
+      window.setTimeout(() => {
+        speak(MODE_CONFIG[nextMode].instruction(firstTarget));
+      }, 120);
+    },
+    [prepareRound, speak]
+  );
+
+  const handleReshuffle = useCallback(() => {
+    const nextSetIndex = (setIndex + 1) % config.sets.length;
+    const firstTarget = prepareRound(mode, nextSetIndex);
+    setFeedback("Fresh balloons are floating in!");
+    const nextInstruction = MODE_CONFIG[mode].instruction(firstTarget);
+    speak(nextInstruction);
+  }, [config.sets.length, mode, prepareRound, setIndex, speak]);
+
+  const handleSpeak = useCallback(() => {
+    const spoken = speak(instruction);
+    if (!spoken) {
+      setFeedback("Speech isn't available here, but you can still keep popping!");
+    }
+  }, [instruction, speak]);
+
+  useEffect(() => {
+    if (!hasStarted || poppingIds.length > 0) {
+      return;
+    }
+
+    if (balloons.length === 0) {
+      setBalloons(createBalloonDistribution(mode, setIndex));
+      setFeedback("Fresh balloons floated in so you can keep going!");
+    }
+  }, [balloons, hasStarted, mode, poppingIds.length, setIndex]);
+
+  const handleBalloonPop = useCallback(
+    (balloon, event) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const boardRect = boardRef.current?.getBoundingClientRect();
+      const centerX = rect.left - (boardRect?.left || 0) + rect.width / 2;
+      const centerY = rect.top - (boardRect?.top || 0) + rect.height / 2;
+      const isCorrect = balloon.item.toUpperCase() === currentTarget.toUpperCase();
+
+      if (isCorrect) {
+        playPopAudio(true);
+        setPoppingIds((value) => [...value, balloon.id]);
+        setFeedback(`Yay! You found ${balloon.spokenLabel}!`);
+        triggerCelebration();
+        setBurstParticles(spawnParticles(centerX, centerY, balloon.fill));
+
+        if (particleCleanupRef.current) {
+          window.clearTimeout(particleCleanupRef.current);
+        }
+        particleCleanupRef.current = window.setTimeout(() => {
+          setBurstParticles([]);
+        }, 700);
+
+        window.setTimeout(() => {
+          const balloonsAfterPop = balloons.filter((entry) => entry.id !== balloon.id);
+          setBalloons(balloonsAfterPop);
+          setPoppingIds((value) => value.filter((id) => id !== balloon.id));
+          const remainingForTarget = balloonsAfterPop.filter(
+            (entry) => entry.item.toUpperCase() === currentTarget.toUpperCase()
+          ).length;
+
+          if (remainingForTarget > 0) {
+            setFeedback(
+              `Great! Pop ${remainingForTarget} more ${currentTarget} balloon${
+                remainingForTarget > 1 ? "s" : ""
+              } to move on.`
+            );
+            speak(config.instruction(currentTarget));
+            return;
+          }
+
+          const nextTargetIndex = targetIndex + 1;
+          const setFinished = nextTargetIndex >= order.length;
+
+          if (setFinished) {
+            setCompletedCount((value) => value + 1);
+            const nextSetIndex = (setIndex + 1) % config.sets.length;
+            const firstTarget = prepareRound(mode, nextSetIndex);
+            speak(MODE_CONFIG[mode].instruction(firstTarget));
+            return;
+          }
+
+          setTargetIndex(nextTargetIndex);
+          speak(config.instruction(order[nextTargetIndex]));
+        }, 240);
+
+        return;
+      }
+
+      playPopAudio(false);
+      setFeedback(config.wrong(balloon.spokenLabel || balloon.item, currentTarget));
+      setWrongIds((value) => [...value, balloon.id]);
+      window.setTimeout(() => {
+        setWrongIds((value) => value.filter((id) => id !== balloon.id));
+      }, 300);
+    },
+    [balloons, config, currentTarget, mode, order, playPopAudio, prepareRound, setIndex, speak, targetIndex, triggerCelebration]
+  );
+
+  if (!hasStarted) {
+    return (
+      <div className="landing-shell">
+        <div className="landing-card">
+          <p className="eyebrow">Pop &amp; Learn</p>
+          <h1>Kids&apos; Adventure</h1>
+          <p className="landing-subtitle">Pick a mode</p>
+          <div className="start-grid">
+            {Object.entries(MODE_META).map(([modeKey, meta]) => (
+              <button
+                key={modeKey}
+                className={`start-option ${meta.buttonClass}`}
+                type="button"
+                onClick={() => handleStart(modeKey)}
+              >
+                <span className="start-badge">{meta.badge}</span>
+                <strong>{meta.title}</strong>
+                <span>{meta.subtitle}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="top-bar">
+        <div className="brand-block">
+          <p className="eyebrow">Pop &amp; Learn</p>
+          <h1>Kids&apos; Adventure</h1>
+        </div>
+        <div className="mode-chip">{`${MODE_META[mode].title} Mode`}</div>
+      </header>
+
+      <section className="instruction-panel">
+        <div>
+          <p className="panel-label">Instructor</p>
+          <h2>{instruction}</h2>
+          <p className="feedback-text">{feedback}</p>
+        </div>
+        <div className="instruction-actions">
+          <button className="pill-button" type="button" onClick={handleSpeak}>
+            Speak
+          </button>
+          <button className="pill-button secondary" type="button" onClick={handleReshuffle}>
+            New Set
+          </button>
+        </div>
+      </section>
+
+      <section className="hud-panel">
+        <div className="mode-panel">
+          {Object.entries(MODE_META).map(([modeKey, meta]) => (
+            <button
+              key={modeKey}
+              className={`mode-button ${meta.buttonClass} ${mode === modeKey ? "active" : ""}`}
+              type="button"
+              onClick={() => handleStart(modeKey)}
+            >
+              {meta.title}
+            </button>
+          ))}
+        </div>
+
+        <div className="progress-panel" aria-label="Current target progress">
+          {progressDots.map((dot) => (
+            <span
+              key={dot.item}
+              className={`progress-dot ${dot.active ? "active" : ""} ${dot.done ? "done" : ""}`}
+            >
+              {dot.item}
+            </span>
+          ))}
+          <span className="completion-pill">Sets cleared: {completedCount}</span>
+        </div>
+      </section>
+
+      <main className="game-board-wrapper">
+        <div className="cloud cloud-left" />
+        <div className="cloud cloud-right" />
+        <canvas className="confetti-canvas" id="confetti-canvas" ref={confettiRef} />
+        <div className="sparkle-layer">
+          {burstParticles.map((particle) => (
+            <span
+              key={particle.id}
+              className="particle"
+              style={{
+                left: particle.x,
+                top: particle.y,
+                background: particle.color,
+                "--dx": particle.dx,
+                "--dy": particle.dy
+              }}
+            />
+          ))}
+          {celebrationStars.map((star) => (
+            <div
+              key={star.id}
+              className="celebration-star"
+              style={{ left: star.left }}
+            >
+              ★
+            </div>
+          ))}
+        </div>
+
+        <div className="game-board" ref={boardRef} aria-live="polite">
+          {balloons.map((balloon, index) => {
+            return (
+              <button
+                key={balloon.id}
+                type="button"
+                className={[
+                  "balloon",
+                  poppingIds.includes(balloon.id) ? "is-popping" : "",
+                  wrongIds.includes(balloon.id) ? "wrong-pop" : ""
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                aria-label={`Balloon showing ${balloon.spokenLabel || balloon.item}`}
+                style={{
+                  left: `${balloon.left}%`,
+                  top: `${balloon.top}%`,
+                  "--balloon-rotation": `${balloon.rotation}deg`,
+                  "--balloon-fill": balloon.fill
+                }}
+                onClick={(event) => handleBalloonPop(balloon, event)}
+              >
+                <div className="balloon-shape">
+                  {balloon.shape ? (
+                    createShapeSvg(balloon.shape)
+                  ) : (
+                    <div className="balloon-label">{balloon.label}</div>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </main>
+    </div>
+  );
+}
