@@ -9,9 +9,12 @@ const COLORS = {
   blue: "#6ec8ff",
   green: "#7de3a3",
   yellow: "#ffd86a",
+  orange: "#ffb36b",
   purple: "#b792ff",
   pink: "#ff95d2",
-  orange: "#ffb36b"
+  brown: "#c49a6c",
+  black: "#3d4454",
+  cyan: "#5ee7e0"
 };
 
 const MIXED_BALLOON_COLORS = Object.values(COLORS);
@@ -31,13 +34,13 @@ const MODE_META = {
   },
   colors: {
     title: "Colors",
-    subtitle: "Listen closely and find the right balloon color.",
+    subtitle: "Ten colors — listen and pop the match.",
     badge: "RGB",
     buttonClass: "colors"
   },
   shapes: {
     title: "Shapes",
-    subtitle: "Tap the square, circle, triangle, star, or heart.",
+    subtitle: "Lots of 2D shapes plus a few simple 3D.",
     badge: "★",
     buttonClass: "shapes"
   }
@@ -83,7 +86,10 @@ const MODE_CONFIG = {
     }
   },
   colors: {
-    sets: [["Red", "Blue", "Green", "Yellow", "Purple"]],
+    sets: [
+      ["Red", "Blue", "Green", "Yellow", "Orange"],
+      ["Purple", "Pink", "Brown", "Black", "Cyan"]
+    ],
     createBalloon(item) {
       return {
         label: item,
@@ -99,7 +105,11 @@ const MODE_CONFIG = {
     }
   },
   shapes: {
-    sets: [["Square", "Circle", "Triangle", "Star", "Heart"]],
+    sets: [
+      ["Square", "Circle", "Triangle", "Star", "Heart"],
+      ["Rectangle", "Oval", "Pentagon", "Hexagon", "Diamond"],
+      ["Semicircle", "Cylinder", "Cone", "Arrow", "Cross"]
+    ],
     createBalloon(item) {
       return {
         label: "",
@@ -134,6 +144,18 @@ function pickRandomBalloonColor() {
   return MIXED_BALLOON_COLORS[Math.floor(Math.random() * MIXED_BALLOON_COLORS.length)];
 }
 
+/** Regular polygon inscribed in a circle; startAngleRad = first vertex angle from +x (SVG coords). */
+function regularPolygonPoints(cx, cy, radius, sides, startAngleRad = -Math.PI / 2) {
+  const pts = [];
+  for (let i = 0; i < sides; i += 1) {
+    const a = startAngleRad + (i * 2 * Math.PI) / sides;
+    const x = cx + radius * Math.cos(a);
+    const y = cy + radius * Math.sin(a);
+    pts.push(`${Math.round(x * 100) / 100},${Math.round(y * 100) / 100}`);
+  }
+  return pts.join(" ");
+}
+
 function createShapeSvg(shape) {
   const templates = {
     Square: (
@@ -159,6 +181,114 @@ function createShapeSvg(shape) {
     Heart: (
       <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
         <path d="M50 82C25 65 14 51 14 34c0-10 8-18 18-18 8 0 14 4 18 11 4-7 10-11 18-11 10 0 18 8 18 18 0 17-11 31-36 48Z" />
+      </svg>
+    ),
+    Rectangle: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <rect x="15" y="32" width="70" height="36" rx="6" />
+      </svg>
+    ),
+    Oval: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <ellipse cx="50" cy="50" rx="38" ry="22" />
+      </svg>
+    ),
+    Pentagon: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points={regularPolygonPoints(50, 50, 28, 5)} />
+      </svg>
+    ),
+    Hexagon: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points={regularPolygonPoints(50, 50, 28, 6)} />
+      </svg>
+    ),
+    Diamond: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="50,14 84,50 50,86 16,50" />
+      </svg>
+    ),
+    Semicircle: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <path d="M 18 58 A 32 32 0 1 1 82 58 Z" />
+      </svg>
+    ),
+    Cylinder: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <ellipse cx="50" cy="28" rx="26" ry="10" />
+        <path d="M24 28v36c0 6 12 10 26 10s26-4 26-10V28" fillOpacity="0.75" />
+        <ellipse cx="50" cy="64" rx="26" ry="10" fillOpacity="0.45" />
+      </svg>
+    ),
+    Cone: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="50,18 82,72 18,72" />
+        <ellipse cx="50" cy="72" rx="32" ry="9" fillOpacity="0.5" />
+      </svg>
+    ),
+    Arrow: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="50,14 72,42 58,42 58,86 42,86 42,42 28,42" />
+      </svg>
+    ),
+    Cross: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <rect x="38" y="18" width="24" height="64" rx="4" />
+        <rect x="18" y="38" width="64" height="24" rx="4" />
+      </svg>
+    ),
+    Parallelogram: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="18,30 72,22 82,70 28,78" />
+      </svg>
+    ),
+    Trapezoid: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="18,68 82,68 70,30 30,30" />
+      </svg>
+    ),
+    Rhombus: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="50,20 78,50 50,80 22,50" />
+      </svg>
+    ),
+    Kite: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="50,18 70,58 50,84 30,58" />
+      </svg>
+    ),
+    Crescent: (
+      <svg className="shape-icon shape-icon--evenodd" viewBox="0 0 100 100" aria-hidden="true">
+        <path
+          fillRule="evenodd"
+          d="M 58 22 A 30 30 0 1 1 58 78 A 24 24 0 1 0 58 22"
+        />
+      </svg>
+    ),
+    Octagon: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points={regularPolygonPoints(50, 50, 27, 8)} />
+      </svg>
+    ),
+    Chevron: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="18,22 48,50 18,78 30,78 58,50 30,22" />
+        <polygon points="42,22 72,50 42,78 54,78 82,50 54,22" />
+      </svg>
+    ),
+    Ring: (
+      <svg className="shape-icon shape-icon--ring" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="26" fill="none" strokeWidth="14" />
+      </svg>
+    ),
+    Sector: (
+      <svg className="shape-icon" viewBox="0 0 100 100" aria-hidden="true">
+        <path d="M 50 50 L 50 22 A 28 28 0 0 1 78 50 Z" />
+      </svg>
+    ),
+    Arc: (
+      <svg className="shape-icon shape-icon--arc" viewBox="0 0 100 100" aria-hidden="true">
+        <path d="M 18 72 A 38 38 0 0 0 82 72" fill="none" strokeWidth="14" strokeLinecap="round" />
       </svg>
     )
   };

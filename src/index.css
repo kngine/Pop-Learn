@@ -422,6 +422,13 @@ button {
   stroke-width: 2;
 }
 
+.shape-icon--ring circle,
+.shape-icon--arc path {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.95);
+  stroke-width: 14;
+}
+
 .start-overlay {
   z-index: 5;
   display: grid;
