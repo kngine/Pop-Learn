@@ -252,7 +252,6 @@ button {
 
 .game-board,
 .sparkle-layer,
-.confetti-canvas,
 .start-overlay {
   position: absolute;
   inset: 0;
@@ -263,8 +262,7 @@ button {
   border-radius: 36px;
 }
 
-.sparkle-layer,
-.confetti-canvas {
+.sparkle-layer {
   pointer-events: none;
   z-index: 4;
 }
@@ -412,6 +410,70 @@ button {
   color: #fff58f;
   text-shadow: 0 8px 20px rgba(255, 224, 102, 0.5);
   animation: star-float 1200ms ease-out forwards;
+}
+
+.confetti-canvas-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 8000;
+  pointer-events: none;
+}
+
+.celebration-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 7990;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 30%,
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(255, 214, 125, 0.25) 35%,
+    transparent 70%
+  );
+  animation: celebration-flash-pulse 0.85s ease-out forwards;
+}
+
+@keyframes celebration-flash-pulse {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.celebration-stars-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 8010;
+  pointer-events: none;
+}
+
+.celebration-star--overlay {
+  position: absolute;
+  top: auto;
+  font-size: clamp(1.8rem, 4vw, 3rem);
+  filter: drop-shadow(0 4px 12px rgba(255, 200, 80, 0.75));
+  animation: star-float-big 1.8s ease-out forwards;
+}
+
+@keyframes star-float-big {
+  0% {
+    opacity: 0;
+    transform: translateY(24px) scale(0.5);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-120px) scale(1.2) rotate(18deg);
+  }
 }
 
 .shape-icon {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const TOTAL_BALLOONS = 20;
 const ITEMS_PER_SET = 5;
-const CELEBRATION_MS = 950;
+const SET_CLEAR_CELEBRATION_MS = 10000;
 
 const COLORS = {
   red: "#ff7a93",
@@ -361,16 +361,16 @@ function spawnParticles(x, y, color) {
 }
 
 function useSpeech() {
-  return useCallback((text) => {
+  return useCallback((text, options = {}) => {
     if (!("speechSynthesis" in window)) {
       return false;
     }
 
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.pitch = 1.25;
-    utterance.rate = 0.95;
-    utterance.lang = "en-US";
+    utterance.pitch = options.pitch ?? 1.25;
+    utterance.rate = options.rate ?? 0.95;
+    utterance.lang = options.lang ?? "en-US";
     window.speechSynthesis.speak(utterance);
     return true;
   }, []);
@@ -418,8 +418,8 @@ function usePopAudio() {
 
 export default function App() {
   const boardRef = useRef(null);
-  const confettiRef = useRef(null);
-  const celebrationTimeoutRef = useRef(null);
+  const confettiFullRef = useRef(null);
+  const celebrationTimeoutsRef = useRef([]);
   const particleCleanupRef = useRef(null);
 
   const [hasStarted, setHasStarted] = useState(false);
@@ -430,10 +430,11 @@ export default function App() {
   const [balloons, setBalloons] = useState(() => createBalloonDistribution("numbers", 0));
   const [feedback, setFeedback] = useState("Tap a balloon, hear the clue, and celebrate each correct pop.");
   const [burstParticles, setBurstParticles] = useState([]);
-  const [celebrationStars, setCelebrationStars] = useState([]);
   const [poppingIds, setPoppingIds] = useState([]);
   const [wrongIds, setWrongIds] = useState([]);
   const [completedCount, setCompletedCount] = useState(0);
+  const [celebrationFlash, setCelebrationFlash] = useState(false);
+  const [overlayStars, setOverlayStars] = useState([]);
 
   const speak = useSpeech();
   const playPopAudio = usePopAudio();
@@ -464,74 +465,108 @@ export default function App() {
     setBalloons(createBalloonDistribution(nextMode, nextSetIndex));
     setFeedback("Pop the matching balloon to unlock the next challenge!");
     setBurstParticles([]);
-    setCelebrationStars([]);
+    setOverlayStars([]);
+    setCelebrationFlash(false);
     setPoppingIds([]);
     setWrongIds([]);
     return nextOrder[0];
   }, []);
 
-  const triggerCelebration = useCallback(() => {
-    if (!confettiRef.current || !window.ConfettiGenerator) {
-      setCelebrationStars(
-        Array.from({ length: 8 }, (_, index) => ({
+  const clearCelebrationTimers = useCallback(() => {
+    celebrationTimeoutsRef.current.forEach((id) => window.clearTimeout(id));
+    celebrationTimeoutsRef.current = [];
+  }, []);
+
+  const pushCelebrationTimeout = useCallback((fn, ms) => {
+    const id = window.setTimeout(fn, ms);
+    celebrationTimeoutsRef.current.push(id);
+    return id;
+  }, []);
+
+  const triggerBigSetCelebration = useCallback(() => {
+    clearCelebrationTimers();
+    setCelebrationFlash(true);
+    pushCelebrationTimeout(() => setCelebrationFlash(false), 900);
+
+    const sizeFullCanvas = () => {
+      const canvas = confettiFullRef.current;
+      if (!canvas) return;
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    };
+
+    sizeFullCanvas();
+
+    const launchWave = () => {
+      if (!window.ConfettiGenerator) {
+        return null;
+      }
+      return new window.ConfettiGenerator({
+        target: "confetti-canvas-full",
+        max: 190,
+        size: 2.2,
+        rotate: true,
+        clock: 26,
+        props: ["circle", "square", "triangle", "line"],
+        colors: [
+          [255, 122, 147],
+          [110, 200, 255],
+          [125, 227, 163],
+          [255, 216, 106],
+          [183, 146, 255],
+          [255, 140, 180],
+          [120, 240, 200]
+        ]
+      });
+    };
+
+    if (!window.ConfettiGenerator || !confettiFullRef.current) {
+      setOverlayStars(
+        Array.from({ length: 48 }, (_, index) => ({
           id: `${Date.now()}-${index}`,
-          left: `${10 + index * 10}%`
+          left: `${Math.random() * 92 + 4}%`,
+          top: `${Math.random() * 70 + 5}%`,
+          delay: `${index * 25}ms`
         }))
       );
-      celebrationTimeoutRef.current = window.setTimeout(() => {
-        setCelebrationStars([]);
-      }, 1200);
+      pushCelebrationTimeout(() => setOverlayStars([]), 2400);
       return;
     }
 
-    const confetti = new window.ConfettiGenerator({
-      target: "confetti-canvas",
-      max: 55,
-      size: 1.2,
-      rotate: true,
-      clock: 18,
-      props: ["circle", "square", "triangle", "line"],
-      colors: [
-        [255, 122, 147],
-        [110, 200, 255],
-        [125, 227, 163],
-        [255, 216, 106],
-        [183, 146, 255]
-      ]
-    });
-
-    confetti.render();
-    celebrationTimeoutRef.current = window.setTimeout(() => {
-      confetti.clear();
-    }, CELEBRATION_MS);
-  }, []);
+    const first = launchWave();
+    if (first) {
+      first.render();
+      pushCelebrationTimeout(() => {
+        first.clear();
+        const second = launchWave();
+        if (second) {
+          second.render();
+          pushCelebrationTimeout(() => second.clear(), SET_CLEAR_CELEBRATION_MS);
+        }
+      }, 480);
+    }
+  }, [clearCelebrationTimers, pushCelebrationTimeout]);
 
   useEffect(() => {
     return () => {
-      if (celebrationTimeoutRef.current) {
-        window.clearTimeout(celebrationTimeoutRef.current);
-      }
+      clearCelebrationTimers();
       if (particleCleanupRef.current) {
         window.clearTimeout(particleCleanupRef.current);
       }
     };
-  }, []);
+  }, [clearCelebrationTimers]);
 
   useEffect(() => {
-    if (!boardRef.current || !confettiRef.current) {
-      return undefined;
-    }
-
-    const resizeCanvas = () => {
-      const width = boardRef.current?.clientWidth || window.innerWidth;
-      const height = boardRef.current?.clientHeight || window.innerHeight;
-      confettiRef.current.width = width;
-      confettiRef.current.height = height;
+    const resizeFull = () => {
+      const canvas = confettiFullRef.current;
+      if (!canvas) return;
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
     };
 
-    resizeCanvas();
-    window.addEventListener("resize", resizeCanvas);
-    return () => window.removeEventListener("resize", resizeCanvas);
+    resizeFull();
+    window.addEventListener("resize", resizeFull);
+    return () => window.removeEventListener("resize", resizeFull);
   }, []);
 
   const handleStart = useCallback(
@@ -583,7 +618,6 @@ export default function App() {
         playPopAudio(true);
         setPoppingIds((value) => [...value, balloon.id]);
         setFeedback(`Yay! You found ${balloon.spokenLabel}!`);
-        triggerCelebration();
         setBurstParticles(spawnParticles(centerX, centerY, balloon.fill));
 
         if (particleCleanupRef.current) {
@@ -616,9 +650,17 @@ export default function App() {
 
           if (setFinished) {
             setCompletedCount((value) => value + 1);
+            setFeedback("You cleared the whole set! Amazing!");
+            triggerBigSetCelebration();
+            speak("Hooray! You cleared the set! Awesome job!", {
+              pitch: 1.45,
+              rate: 1.03
+            });
             const nextSetIndex = (setIndex + 1) % config.sets.length;
-            const firstTarget = prepareRound(mode, nextSetIndex);
-            speak(MODE_CONFIG[mode].instruction(firstTarget));
+            window.setTimeout(() => {
+              const firstTarget = prepareRound(mode, nextSetIndex);
+              speak(MODE_CONFIG[mode].instruction(firstTarget));
+            }, 10000);
             return;
           }
 
@@ -636,7 +678,7 @@ export default function App() {
         setWrongIds((value) => value.filter((id) => id !== balloon.id));
       }, 300);
     },
-    [balloons, config, currentTarget, mode, order, playPopAudio, prepareRound, setIndex, speak, targetIndex, triggerCelebration]
+    [balloons, config, currentTarget, mode, order, playPopAudio, prepareRound, setIndex, speak, targetIndex, triggerBigSetCelebration]
   );
 
   if (!hasStarted) {
@@ -721,7 +763,6 @@ export default function App() {
       <main className="game-board-wrapper">
         <div className="cloud cloud-left" />
         <div className="cloud cloud-right" />
-        <canvas className="confetti-canvas" id="confetti-canvas" ref={confettiRef} />
         <div className="sparkle-layer">
           {burstParticles.map((particle) => (
             <span
@@ -735,15 +776,6 @@ export default function App() {
                 "--dy": particle.dy
               }}
             />
-          ))}
-          {celebrationStars.map((star) => (
-            <div
-              key={star.id}
-              className="celebration-star"
-              style={{ left: star.left }}
-            >
-              ★
-            </div>
           ))}
         </div>
 
@@ -781,6 +813,31 @@ export default function App() {
           })}
         </div>
       </main>
+
+      <canvas
+        id="confetti-canvas-full"
+        ref={confettiFullRef}
+        className="confetti-canvas-fullscreen"
+        aria-hidden
+      />
+      {celebrationFlash ? <div className="celebration-flash" aria-hidden /> : null}
+      {overlayStars.length > 0 ? (
+        <div className="celebration-stars-overlay" aria-hidden>
+          {overlayStars.map((star) => (
+            <div
+              key={star.id}
+              className="celebration-star celebration-star--overlay"
+              style={{
+                left: star.left,
+                top: star.top,
+                animationDelay: star.delay
+              }}
+            >
+              ★
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

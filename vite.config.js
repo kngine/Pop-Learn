@@ -3,5 +3,10 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   base: "./",
-  plugins: [react()]
+  plugins: [react()],
+  preview: {
+    port: 4174,
+    strictPort: true,
+    host: "127.0.0.1"
+  }
 });

@@ -1,0 +1,19 @@
+{
+  "name": "Pop & Learn Kids Adventure",
+  "short_name": "Pop & Learn",
+  "description": "A playful learning adventure for kids with numbers, letters, colors, and shapes.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#b8e7ff",
+  "theme_color": "#6ec8ff",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
